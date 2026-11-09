@@ -1,0 +1,22 @@
+jobs:
+  - id: daily-btc-spot
+    market: spot
+    enabled: true
+    schedule: "0 8 * * *"
+    once_at: null
+    symbol: BTCUSDT
+    side: BUY
+    type: MARKET
+    quoteOrderQty: "10"
+
+  - id: daily-btc-um
+    market: um
+    enabled: true
+    schedule: "5 8 * * *"
+    once_at: null
+    symbol: BTCUSDT
+    side: BUY
+    type: MARKET
+    quantity: "0.001"
+    positionSide: BOTH
+    reduceOnly: false
