@@ -5,10 +5,9 @@ import json
 import sys
 
 from binance_trader.client import BinanceAPIError
-from binance_trader.config import load_settings, make_client
+from binance_trader.config import load_settings, make_client, make_um_api
 from binance_trader.scheduler import load_jobs, serve
 from binance_trader.spot import SpotAPI
-from binance_trader.um import UmAPI
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -85,6 +84,17 @@ def _parser() -> argparse.ArgumentParser:
     schedule.add_argument("--live", action="store_true")
     schedule.add_argument("--state", default="data/scheduler-state.json")
     schedule.set_defaults(func=_schedule)
+
+    web = sub.add_parser("hedge-web", help="打开对冲操作台，默认只监听 127.0.0.1")
+    web.add_argument("--host", default="127.0.0.1")
+    web.add_argument("--port", type=int, default=8765)
+    web.add_argument("--db", default="data/hedge.sqlite")
+    web.set_defaults(func=_hedge_web)
+
+    worker = sub.add_parser("hedge-worker", help="执行 SQLite 里的对冲任务，默认不下实盘单")
+    worker.add_argument("--db", default="data/hedge.sqlite")
+    worker.add_argument("--interval", type=float, default=1.0)
+    worker.set_defaults(func=_hedge_worker)
     return parser
 
 
@@ -96,8 +106,9 @@ def _add(sub, name: str, func):
 
 def _api(args):
     settings = load_settings()
-    client = make_client(settings, args.market)
-    return SpotAPI(client) if args.market == "spot" else UmAPI(client)
+    if args.market == "spot":
+        return SpotAPI(make_client(settings, "spot"))
+    return make_um_api(settings)
 
 
 def _require_um(args):
@@ -200,6 +211,20 @@ def _open_orders(args) -> int:
     api = _api(args)
     api.sync_time()
     return _print(api.open_orders(args.symbol))
+
+
+def _hedge_web(args) -> int:
+    from binance_trader.hedge.web import serve
+
+    serve(args.db, args.host, args.port)
+    return 0
+
+
+def _hedge_worker(args) -> int:
+    from binance_trader.hedge.worker import serve
+
+    serve(args.db, args.interval)
+    return 0
 
 
 def _schedule(args) -> int:

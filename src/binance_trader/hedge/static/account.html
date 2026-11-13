@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>账户详情</title>
+  <link rel="stylesheet" href="/static/layout.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="crumb"><span><a href="/">首页</a> / 账户详情</span></div>
+      <div class="row"><div><h1 id="account-title">统一账户</h1></div><div style="max-width:260px"><select id="account"></select></div></div>
+      <div class="metrics">
+        <div><span class="muted">净值</span><b id="equity">--</b><span class="muted">USDT</span></div>
+        <div><span class="muted">保证金率</span><b id="unimmr" class="up">--</b><span class="muted">越大越安全，1.00 强平</span></div>
+        <div><span class="muted">币种</span><b id="priced">--</b><span class="muted">已定价</span></div>
+        <div><span class="muted">采集于</span><b id="collected" style="font-size:14px">--</b></div>
+      </div>
+      <div class="tabs">
+        <button type="button" data-tab="assets">资产明细</button>
+        <button type="button" class="active" data-tab="positions">合约持仓</button>
+        <button type="button" data-tab="orders">委托与成本</button>
+        <button type="button" data-tab="margin">保证金率</button>
+      </div>
+      <section class="card" id="panel"></section>
+      <p class="note">两腿已平不是没有风险。多空双开时两条腿各自占用维持保证金，净额为 0 只说明数量相等。价格往任何方向走，亏损腿都会压低保证金率。浮盈和浮亏按腿分开看，不把 BFUSD 本金当成利润。USDT 与 USDC 名义分开汇总。</p>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script src="/static/account.js"></script>
+</body>
+</html>

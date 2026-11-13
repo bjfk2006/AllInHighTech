@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from binance_trader.client import BinanceClient, decimal_param, validate_client_order_id
+from binance_trader.client import BinanceAPIError, BinanceClient, decimal_param, validate_client_order_id
 
 _SIDES = {"BUY", "SELL"}
 _TYPES = {"LIMIT", "MARKET"}
@@ -50,7 +50,10 @@ def build_um_order(
     if reduce_only is not None:
         params["reduceOnly"] = "true" if reduce_only else "false"
     if new_client_order_id:
-        params["newClientOrderId"] = validate_client_order_id(new_client_order_id)
+        client_id = validate_client_order_id(new_client_order_id)
+        if len(client_id) > 32:
+            raise ValueError("统一账户 newClientOrderId 最长 32 位")
+        params["newClientOrderId"] = client_id
     return params
 
 
@@ -68,65 +71,69 @@ def validate_margin_type(margin_type: str) -> str:
 
 
 class UmAPI:
-    def __init__(self, client: BinanceClient):
+    def __init__(self, client: BinanceClient, market: BinanceClient | None = None):
         self.client = client
+        self.market = market or client
 
     def sync_time(self) -> int:
-        return self.client.sync_time()
+        offset = self.market.sync_time()
+        self.client.offset_ms = self.market.offset_ms
+        return offset
 
     def ping(self):
-        return self.client.request("GET", "/fapi/v1/ping")
+        return self.market.request("GET", "/fapi/v1/ping")
 
     def time(self):
-        return self.client.request("GET", "/fapi/v1/time")
+        return self.market.request("GET", "/fapi/v1/time")
 
     def exchange_info(self, symbol: str | None = None):
         params = {"symbol": symbol} if symbol else None
-        return self.client.request("GET", "/fapi/v1/exchangeInfo", params)
+        return self.market.request("GET", "/fapi/v1/exchangeInfo", params)
 
     def ticker_price(self, symbol: str):
-        return self.client.request("GET", "/fapi/v1/ticker/price", {"symbol": symbol})
+        return self.market.request("GET", "/fapi/v1/ticker/price", {"symbol": symbol})
 
     def klines(self, symbol: str, interval: str, limit: int | None = None):
         params = {"symbol": symbol, "interval": interval}
         if limit is not None:
             params["limit"] = limit
-        return self.client.request("GET", "/fapi/v1/klines", params)
+        return self.market.request("GET", "/fapi/v1/klines", params)
 
     def account(self):
-        return self.client.request("GET", "/fapi/v3/account", signed=True)
+        return self.client.request("GET", "/papi/v1/account", signed=True)
 
     def positions(self, symbol: str | None = None):
         params = {"symbol": symbol} if symbol else None
-        return self.client.request("GET", "/fapi/v3/positionRisk", params, signed=True)
+        return self.client.request("GET", "/papi/v1/um/positionRisk", params, signed=True)
 
     def position_mode(self):
-        return self.client.request("GET", "/fapi/v1/positionSide/dual", signed=True)
+        return self.client.request("GET", "/papi/v1/um/positionSide/dual", signed=True)
 
     def change_leverage(self, symbol: str, leverage: int):
         params = {"symbol": _require(symbol, "symbol"), "leverage": validate_leverage(leverage)}
-        return self.client.request("POST", "/fapi/v1/leverage", params, signed=True)
+        return self.client.request("POST", "/papi/v1/um/leverage", params, signed=True)
 
     def change_margin_type(self, symbol: str, margin_type: str):
-        params = {"symbol": _require(symbol, "symbol"), "marginType": validate_margin_type(margin_type)}
-        return self.client.request("POST", "/fapi/v1/marginType", params, signed=True)
+        validate_margin_type(margin_type)
+        raise BinanceAPIError("统一账户没有逐仓/全仓切换接口")
 
     def new_order(self, *, live: bool = False, **order):
         params = build_um_order(**order)
-        path = "/fapi/v1/order" if live else "/fapi/v1/order/test"
-        return self.client.request("POST", path, params, signed=True)
+        if not live:
+            raise BinanceAPIError("统一账户没有测试下单接口。确认参数后加 --live 才会发送 POST /papi/v1/um/order")
+        return self.client.request("POST", "/papi/v1/um/order", params, signed=True)
 
     def get_order(self, symbol: str, *, order_id: int | None = None, client_order_id: str | None = None):
-        return self.client.request("GET", "/fapi/v1/order", _identity(symbol, order_id, client_order_id), signed=True)
+        return self.client.request("GET", "/papi/v1/um/order", _identity(symbol, order_id, client_order_id), signed=True)
 
     def open_orders(self, symbol: str):
-        return self.client.request("GET", "/fapi/v1/openOrders", {"symbol": _require(symbol, "symbol")}, signed=True)
+        return self.client.request("GET", "/papi/v1/um/openOrders", {"symbol": _require(symbol, "symbol")}, signed=True)
 
     def cancel_order(self, symbol: str, *, order_id: int | None = None, client_order_id: str | None = None):
-        return self.client.request("DELETE", "/fapi/v1/order", _identity(symbol, order_id, client_order_id), signed=True)
+        return self.client.request("DELETE", "/papi/v1/um/order", _identity(symbol, order_id, client_order_id), signed=True)
 
     def cancel_open_orders(self, symbol: str):
-        return self.client.request("DELETE", "/fapi/v1/allOpenOrders", {"symbol": _require(symbol, "symbol")}, signed=True)
+        return self.client.request("DELETE", "/papi/v1/um/allOpenOrders", {"symbol": _require(symbol, "symbol")}, signed=True)
 
 
 def _identity(symbol: str, order_id: int | None, client_order_id: str | None) -> dict:

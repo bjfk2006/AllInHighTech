@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>主子划款</title>
+  <link rel="stylesheet" href="/static/layout.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="crumb"><span><a href="/">首页</a> / 主子划款</span></div>
+      <h1>主子划款</h1>
+      <p class="lead">只在本主账号和它名下的子账号之间划转，不支持对外转账或提现。统一账户的资金进出走杠杆钱包 MARGIN。</p>
+      <div class="grid">
+        <form class="card" id="form">
+          <h2>新建划款</h2>
+          <label class="req">方向</label>
+          <div class="modes">
+            <label><input type="radio" name="direction" value="to_sub" checked> 主账号 → 子账号</label>
+            <label><input type="radio" name="direction" value="to_master"> 子账号 → 主账号</label>
+          </div>
+          <label class="req">子账号</label>
+          <select id="sub"></select>
+          <div class="row">
+            <div><label class="req">转出钱包</label><select id="from-type"><option value="MARGIN">统一账户 MARGIN</option><option value="SPOT">现货 SPOT</option></select></div>
+            <div><label class="req">转入钱包</label><select id="to-type"><option value="MARGIN">统一账户 MARGIN</option><option value="SPOT">现货 SPOT</option></select></div>
+          </div>
+          <div class="row">
+            <div><label class="req">币种</label><input id="asset" value="USDT"></div>
+            <div><label class="req">金额</label><input id="amount" value="10" inputmode="decimal"></div>
+          </div>
+          <p class="hint" id="avail">--</p>
+          <div class="actions">
+            <button class="ghost" type="button" id="check">校验</button>
+            <button class="ghost" type="button" id="preview">预检（不发送）</button>
+            <button class="primary" type="button" id="submit">实盘划款</button>
+          </div>
+          <p class="error" id="error"></p>
+        </form>
+        <div>
+          <section class="card">
+            <h2>两边余额 <span class="hint">（可用）</span></h2>
+            <div id="balances" class="empty">选好子账号后显示</div>
+          </section>
+          <section class="card">
+            <h2>结果</h2>
+            <div id="result" class="empty">还没有划款</div>
+          </section>
+        </div>
+      </div>
+      <section class="card">
+        <h2>划款记录</h2>
+        <div id="history" class="empty">加载中</div>
+      </section>
+    </main>
+  </div>
+  <div class="modal hidden" id="confirm-modal"><div class="modal-card">
+    <h2>确认实盘划款</h2>
+    <p id="confirm-text"></p>
+    <label class="req">再输一次登录密码</label><input type="password" id="password" autocomplete="current-password">
+    <p class="error" id="confirm-error"></p>
+    <div class="actions"><button class="ghost" type="button" id="confirm-cancel">取消</button><button class="primary" type="button" id="confirm-go">确认划款</button></div>
+  </div></div>
+  <script src="/static/common.js"></script>
+  <script src="/static/transfer.js"></script>
+</body>
+</html>

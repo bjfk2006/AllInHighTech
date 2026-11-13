@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>合约行情</title>
+  <link rel="stylesheet" href="/static/layout.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="crumb"><span><a href="/">首页</a> / 合约行情</span></div>
+      <h1>合约行情 · <span id="symbol-title">BTCUSDT</span></h1>
+      <section class="card">
+        <div class="row">
+          <div><label>账户</label><select id="account"></select></div>
+          <div><label>合约</label><select id="symbol"><option>BTCUSDT</option><option>BTCUSDC</option><option>ETHUSDT</option><option>ETHUSDC</option></select></div>
+          <div><label>刷新间隔（秒）</label><select id="interval"><option>1</option><option>2</option><option>3</option><option selected>5</option><option>10</option><option>15</option><option>30</option><option>60</option></select></div>
+          <div><button class="ghost" type="button" id="pause">暂停刷新</button> <span class="hint" id="stamp">--</span></div>
+        </div>
+        <p class="hint">刷新间隔保存在设置里，所有页面共用。价格来自币安公开行情，同一秒内多个页面只请求一次。</p>
+      </section>
+      <section class="card">
+        <div class="ticker">
+          <div><span class="muted">最新价</span><b class="big" id="last">--</b><span id="change" class="muted">--</span></div>
+          <div><span class="muted">标记价</span><b id="mark">--</b><span class="muted">指数价 <span id="index">--</span></span></div>
+          <div><span class="muted">买一 / 卖一</span><b id="bidask">--</b><span class="muted">价差 <span id="spread">--</span></span></div>
+          <div><span class="muted">资金费率</span><b id="funding">--</b><span class="muted">下次 <span id="next-funding">--</span></span></div>
+        </div>
+        <p class="error" id="ticker-error"></p>
+      </section>
+      <section class="card">
+        <h2>本账户持仓 <span class="hint" id="pos-account"></span></h2>
+        <div class="metrics" style="margin-bottom:12px">
+          <div><span class="muted">uniMMR</span><b id="pos-uni">--</b><span class="muted" id="pos-level">--</span></div>
+          <div><span class="muted">净值</span><b id="pos-equity">--</b><span class="muted">USDT</span></div>
+          <div><span class="muted">净头寸</span><b id="pos-net">--</b><span class="muted">多减空</span></div>
+          <div><span class="muted">账户状态</span><b id="pos-status" style="font-size:16px">--</b></div>
+        </div>
+        <div class="legs" id="legs"></div>
+        <div id="hint" class="wait" style="margin-top:12px">--</div>
+        <div class="actions">
+          <button class="ghost" type="button" id="realize-preview">预检平仓重开</button>
+          <button class="primary" type="button" id="realize-live">实盘平仓重开</button>
+          <span class="hint">实盘使用默认参数（先重开、再买 BFUSD）。要改阈值请到「执行」页。</span>
+        </div>
+        <p class="error" id="pos-error"></p>
+      </section>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script src="/static/market.js"></script>
+</body>
+</html>

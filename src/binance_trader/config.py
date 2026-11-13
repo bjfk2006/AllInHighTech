@@ -12,7 +12,8 @@ class Settings:
     api_key: str
     api_secret: str
     spot_base_url: str
-    um_base_url: str
+    papi_base_url: str
+    fapi_base_url: str
     recv_window: int
 
 
@@ -37,7 +38,8 @@ def load_settings(env_file: str | Path = ".env") -> Settings:
         api_key=os.environ.get("BINANCE_API_KEY", ""),
         api_secret=os.environ.get("BINANCE_API_SECRET", ""),
         spot_base_url=os.environ.get("BINANCE_SPOT_BASE_URL", "https://api.binance.com"),
-        um_base_url=os.environ.get("BINANCE_UM_BASE_URL", "https://fapi.binance.com"),
+        papi_base_url=os.environ.get("BINANCE_PAPI_BASE_URL", "https://papi.binance.com"),
+        fapi_base_url=os.environ.get("BINANCE_FAPI_BASE_URL", "https://fapi.binance.com"),
         recv_window=recv_window,
     )
 
@@ -51,12 +53,24 @@ def make_client(settings: Settings, market: str) -> BinanceClient:
             recv_window=settings.recv_window,
             time_path="/api/v3/time",
         )
-    if market == "um":
-        return BinanceClient(
-            settings.api_key,
-            settings.api_secret,
-            settings.um_base_url,
-            recv_window=settings.recv_window,
-            time_path="/fapi/v1/time",
-        )
-    raise ValueError("market 只能是 spot 或 um")
+    raise ValueError("market 只能是 spot")
+
+
+def make_um_api(settings: Settings):
+    from binance_trader.um import UmAPI
+
+    trade = BinanceClient(
+        settings.api_key,
+        settings.api_secret,
+        settings.papi_base_url,
+        recv_window=settings.recv_window,
+        time_path="/papi/v1/ping",
+    )
+    market = BinanceClient(
+        settings.api_key,
+        settings.api_secret,
+        settings.fapi_base_url,
+        recv_window=settings.recv_window,
+        time_path="/fapi/v1/time",
+    )
+    return UmAPI(trade, market)

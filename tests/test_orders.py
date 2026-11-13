@@ -1,5 +1,6 @@
 import unittest
 
+from binance_trader.client import BinanceAPIError
 from binance_trader.spot import SpotAPI, build_spot_order
 from binance_trader.um import UmAPI, build_um_order, validate_leverage, validate_margin_type
 
@@ -78,8 +79,22 @@ class UmOrderTests(unittest.TestCase):
             position_side="BOTH",
             live=True,
         )
-        self.assertEqual(captured["path"], "/fapi/v1/order")
+        self.assertEqual(captured["path"], "/papi/v1/um/order")
         self.assertTrue(captured["signed"])
+
+    def test_without_live_does_not_send(self):
+        class Client:
+            def request(self, method, path, params=None, signed=False):
+                raise AssertionError("should not send")
+
+        with self.assertRaises(BinanceAPIError):
+            UmAPI(Client()).new_order(
+                symbol="BTCUSDT",
+                side="BUY",
+                order_type="MARKET",
+                quantity="0.001",
+                live=False,
+            )
 
     def test_leverage_range(self):
         self.assertEqual(validate_leverage(5), 5)

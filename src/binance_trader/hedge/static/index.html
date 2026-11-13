@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>BN-多空双开 · 执行</title>
+  <link rel="stylesheet" href="/static/layout.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="crumb"><span>首页 / BN-多空双开 / <span id="crumb">执行</span></span></div>
+      <h1 id="title">BN-多空双开 · 执行</h1>
+      <p class="lead">建仓、平仓重开、清仓三种任务都在这里下达。页面只负责下达任务和查看进度，下单在执行进程里完成，关掉页面不影响执行。</p>
+      <section id="execute">
+        <div class="tabs">
+          <button type="button" class="active" data-kind="open">建仓</button>
+          <button type="button" data-kind="realize">平仓重开</button>
+          <button type="button" data-kind="flatten">清仓</button>
+        </div>
+        <div class="grid">
+          <form class="card" id="task-form">
+            <h2>新建任务</h2>
+            <label class="req">账户</label>
+            <select id="account"></select>
+            <p class="hint" id="account-reason">只有交易 Key 校验通过、且是双向持仓的账户可以实盘。</p>
+            <label class="req">合约</label>
+            <select id="symbol">
+              <option>BTCUSDT</option>
+              <option>BTCUSDC</option>
+              <option>ETHUSDT</option>
+              <option>ETHUSDC</option>
+            </select>
+            <div id="open-fields">
+              <label class="req">单笔数量</label>
+              <input id="slice" value="0.5" inputmode="decimal">
+              <p class="hint">每次多空各下多少，单位是币。</p>
+              <label class="req">目标仓位</label>
+              <input id="target" value="1" inputmode="decimal">
+              <p class="hint">每边摆到多少（默认多 1、空 1，可在「设置」里改默认值）。必须是单笔数量的整数倍。</p>
+              <label class="req">杠杆</label>
+              <input id="leverage" value="20" inputmode="numeric">
+              <p class="hint">建仓前把该合约杠杆设成这个值。不能超过设置里的上限。</p>
+              <label>执行模式</label>
+              <div class="modes">
+                <label><input type="radio" name="exec" checked disabled> A 双边吃单</label>
+                <label><input type="radio" name="exec" disabled> B 单边挂单</label>
+              </div>
+              <p class="hint">本版只做市价双向。</p>
+            </div>
+            <div id="realize-fields" class="hidden">
+              <label>顺序</label>
+              <div class="modes">
+                <label><input type="radio" name="mode" value="rehedge_first" checked> A 先重开，再买 BFUSD（裸露最短）</label>
+                <label><input type="radio" name="mode" value="bfusd_first"> B 先买 BFUSD，再重开</label>
+              </div>
+              <details>
+                <summary>高级参数</summary>
+                <label>逆向冲击 %</label>
+                <input id="shock" value="2">
+                <label>闸门 uniMMR</label>
+                <input id="kill" value="1.5">
+                <label>波动阈值 %</label>
+                <input id="move" value="20">
+                <p class="hint">盈利腿相对开仓价涨跌超过这个百分比才平仓。验证时可以填 0.1。</p>
+                <label>BFUSD 不超过权益的倍数</label>
+                <input id="multiple" value="5">
+                <label>BFUSD 假设下跌 %</label>
+                <input id="bfusd-shock" value="3">
+                <label>裸露最长毫秒</label>
+                <input id="naked" value="3000">
+              </details>
+            </div>
+            <p id="flatten-fields" class="hint hidden">先卖出与两腿浮亏相当的 BFUSD，再平掉多空两腿。小于 5 USDT 的卖单会跳过。</p>
+            <div class="actions">
+              <button class="ghost" type="button" id="preview">预检</button>
+              <button class="primary" type="button" id="start">开始执行</button>
+              <button class="ghost" type="button" id="queue">加入队列</button>
+              <label class="check"><input type="checkbox" id="live"> 实盘</label>
+            </div>
+            <p class="error" id="form-error"></p>
+          </form>
+          <div>
+            <section class="card">
+              <h2>账户状态</h2>
+              <div id="account-panel" class="empty">选好账户和合约后显示保证金与持仓</div>
+            </section>
+            <section class="card">
+              <h2>实时盘口</h2>
+              <div id="book-panel" class="empty">选好合约后显示盘口</div>
+            </section>
+            <section class="card">
+              <h2>执行监控</h2>
+              <div id="monitor" class="empty">还没有任务</div>
+            </section>
+          </div>
+        </div>
+      </section>
+      <section id="list" class="card hidden">
+        <table>
+          <thead><tr><th>编号</th><th>类型</th><th>账户</th><th>合约</th><th>状态</th><th>实盘</th><th>说明</th><th>时间</th></tr></thead>
+          <tbody id="task-rows"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script src="/static/execute.js"></script>
+</body>
+</html>

@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import http.client
 import json
 import socket
+import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 from decimal import Decimal, InvalidOperation
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 USER_AGENT = "binance-trader/0.1"
 CLIENT_ORDER_ID = r"^[\.A-Z:/a-z0-9_-]{1,36}$"
@@ -101,6 +104,70 @@ def urllib_transport(method: str, url: str, headers: dict, timeout: float):
         raise BinanceAPIError(f"网络错误：{exc.reason}") from exc
 
 
+class KeepAliveTransport:
+    """每个域名一条 HTTPS 长连接。空闲太久先重连；写请求在读回包时断开按超时处理，交给调用方查单。"""
+
+    def __init__(self, idle_seconds: float = 20):
+        self.idle_seconds = idle_seconds
+        self._lock = threading.Lock()
+        self._conns: dict[str, tuple[http.client.HTTPSConnection, float]] = {}
+
+    def __call__(self, method: str, url: str, headers: dict, timeout: float):
+        parts = urlsplit(url)
+        target = parts.path + ("?" + parts.query if parts.query else "")
+        with self._lock:
+            return self._request(parts.netloc, method, target, headers, timeout, retry=True)
+
+    def _request(self, host, method, target, headers, timeout, retry):
+        conn = self._connection(host, timeout)
+        try:
+            conn.request(method, target, headers={**headers, "Connection": "keep-alive"})
+        except (OSError, http.client.HTTPException) as exc:
+            self._drop(host)
+            if retry:
+                return self._request(host, method, target, headers, timeout, retry=False)
+            raise BinanceAPIError(f"网络错误：{exc}") from exc
+        try:
+            response = conn.getresponse()
+            body = response.read().decode("utf-8")
+        except socket.timeout as exc:
+            self._drop(host)
+            raise TimeoutError(str(exc)) from exc
+        except (OSError, http.client.HTTPException) as exc:
+            self._drop(host)
+            if method == "GET" and retry:
+                return self._request(host, method, target, headers, timeout, retry=False)
+            raise TimeoutError(str(exc)) from exc
+        header_map = {key.lower(): value for key, value in response.getheaders()}
+        if (header_map.get("connection") or "").lower() == "close":
+            self._drop(host)
+        else:
+            self._conns[host] = (conn, time.monotonic())
+        return response.status, body, header_map
+
+    def _connection(self, host, timeout):
+        found = self._conns.get(host)
+        if found is not None:
+            conn, used = found
+            if time.monotonic() - used < self.idle_seconds:
+                conn.timeout = timeout
+                if conn.sock is not None:
+                    conn.sock.settimeout(timeout)
+                return conn
+            self._drop(host)
+        conn = http.client.HTTPSConnection(host, timeout=timeout, context=ssl.create_default_context())
+        self._conns[host] = (conn, time.monotonic())
+        return conn
+
+    def _drop(self, host):
+        found = self._conns.pop(host, None)
+        if found is not None:
+            try:
+                found[0].close()
+            except OSError:
+                pass
+
+
 class BinanceClient:
     def __init__(
         self,
@@ -113,6 +180,7 @@ class BinanceClient:
         timeout: float = 10,
         transport=urllib_transport,
         sleep=time.sleep,
+        time_source: "BinanceClient | None" = None,
     ):
         if not 0 < int(recv_window) <= 60000:
             raise ValueError("recvWindow 必须在 1 到 60000 毫秒之间")
@@ -124,12 +192,16 @@ class BinanceClient:
         self.timeout = timeout
         self.transport = transport
         self.sleep = sleep
+        self.time_source = time_source
         self.offset_ms = 0
 
     def timestamp_ms(self) -> int:
         return int(time.time() * 1000) + self.offset_ms
 
     def sync_time(self) -> int:
+        if self.time_source is not None:
+            self.offset_ms = self.time_source.sync_time()
+            return self.offset_ms
         data = self.request("GET", self.time_path, signed=False)
         server = int(data["serverTime"])
         local = int(time.time() * 1000)

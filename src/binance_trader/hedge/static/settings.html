@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>设置与告警</title>
+  <link rel="stylesheet" href="/static/layout.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="crumb"><span><a href="/">首页</a> / 设置与告警</span></div>
+      <h1>设置与告警</h1>
+      <div class="tabs">
+        <button type="button" class="active" data-tab="accounts">账户体检</button>
+        <button type="button" data-tab="settings">参数与风控</button>
+        <button type="button" data-tab="alerts">告警记录</button>
+        <button type="button" data-tab="audit">发单审计</button>
+      </div>
+      <section class="card" id="tab-accounts">
+        <div class="actions" style="margin-top:0"><button class="primary" type="button" id="check">重新体检</button><span class="hint">检查 Key 权限、IP 限制、提现权限、账户状态、双向持仓、子账号归属。</span></div>
+        <div id="accounts" class="empty">加载中</div>
+        <p class="error" id="accounts-error"></p>
+      </section>
+      <section class="card hidden" id="tab-settings">
+        <form id="settings-form">
+          <h2>默认值</h2>
+          <div class="row">
+            <div><label>刷新间隔（秒，1-60）</label><input name="refresh_seconds"></div>
+            <div><label>默认每边数量</label><input name="default_target_qty"></div>
+            <div><label>默认单笔数量</label><input name="default_slice_qty"></div>
+            <div><label>默认杠杆</label><input name="default_leverage"></div>
+          </div>
+          <h2 style="margin-top:16px">风险告警（不自动平仓）</h2>
+          <div class="row">
+            <div><label>警戒线 uniMMR（页面变橙 + 飞书）</label><input name="warn_unimmr"></div>
+            <div><label>危险线 uniMMR（页面红色闪烁 + 飞书）</label><input name="danger_unimmr"></div>
+          </div>
+          <h2 style="margin-top:16px">下单上限</h2>
+          <div class="row">
+            <div><label>每边最大数量</label><input name="max_qty"></div>
+            <div><label>每边最大名义（USDT）</label><input name="max_notional"></div>
+            <div><label>最大杠杆</label><input name="max_leverage"></div>
+          </div>
+          <div class="actions"><button class="primary" type="button" id="save">保存</button><span class="hint" id="feishu"></span></div>
+          <p class="error" id="settings-error"></p>
+        </form>
+      </section>
+      <section class="card hidden" id="tab-alerts"><div id="alerts" class="empty">加载中</div></section>
+      <section class="card hidden" id="tab-audit"><div id="audit" class="empty">加载中</div></section>
+    </main>
+  </div>
+  <script src="/static/common.js"></script>
+  <script src="/static/settings.js"></script>
+</body>
+</html>

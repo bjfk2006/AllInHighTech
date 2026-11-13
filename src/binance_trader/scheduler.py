@@ -11,9 +11,9 @@ from pathlib import Path
 import yaml
 
 from binance_trader.client import BinanceAPIError, validate_client_order_id
-from binance_trader.config import Settings, make_client
+from binance_trader.config import Settings, make_client, make_um_api
 from binance_trader.spot import SpotAPI, build_spot_order
-from binance_trader.um import UmAPI, build_um_order
+from binance_trader.um import build_um_order
 
 _CLIENT_ID_CHARS = re.compile(r"[^A-Za-z0-9_.:/-]")
 
@@ -141,15 +141,20 @@ def tick(jobs: list[Job], now: datetime, live: bool, state: State, executor) -> 
 def serve(jobs: list[Job], settings: Settings, *, live: bool, state_path: str | Path, sleep=time.sleep) -> None:
     if live:
         print("真实下单已打开，订单会进入撮合", file=sys.stderr)
-    clients = {}
-    for market in sorted({job.market for job in jobs if job.enabled}):
-        client = make_client(settings, market)
-        client.sync_time()
-        clients[market] = client
+    apis = {}
+    markets = {job.market for job in jobs if job.enabled}
+    if "spot" in markets:
+        spot = SpotAPI(make_client(settings, "spot"))
+        spot.sync_time()
+        apis["spot"] = spot
+    if "um" in markets:
+        um = make_um_api(settings)
+        um.sync_time()
+        apis["um"] = um
     state = State(state_path)
 
     def executor(job: Job, client_id: str, live_flag: bool):
-        api = SpotAPI(clients["spot"]) if job.market == "spot" else UmAPI(clients["um"])
+        api = apis[job.market]
         params = order_params(job, client_id)
         params.pop("newClientOrderId", None)
         return api.new_order(live=live_flag, new_client_order_id=client_id, **_python_order(params, job))

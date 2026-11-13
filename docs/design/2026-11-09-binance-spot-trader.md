@@ -53,7 +53,8 @@
 | `BINANCE_API_KEY` | 请求头 `X-MBX-APIKEY` |
 | `BINANCE_API_SECRET` | HMAC-SHA256 密钥 |
 | `BINANCE_SPOT_BASE_URL` | 默认 `https://api.binance.com`；现货测试网 `https://testnet.binance.vision` |
-| `BINANCE_UM_BASE_URL` | 默认 `https://fapi.binance.com`；模拟盘 `https://demo-fapi.binance.com` |
+| `BINANCE_PAPI_BASE_URL` | 统一账户，默认 `https://papi.binance.com`。账户、持仓、U 本位下单走这里 |
+| `BINANCE_FAPI_BASE_URL` | 仅 U 本位公开行情和时间，默认 `https://fapi.binance.com` |
 | `BINANCE_RECV_WINDOW` | 默认 `5000`，上限 `60000` |
 
 `config/jobs.yaml`：
@@ -141,21 +142,19 @@ jobs:
 | DELETE | `/api/v3/order` | TRADE | 1 |
 | DELETE | `/api/v3/openOrders` | TRADE | 1 |
 
-U 本位接口：
+统一账户接口。私有请求发到 `https://papi.binance.com`。公开行情仍发到 `https://fapi.binance.com`，因为 `papi` 不提供价格和服务器时间。`papi` 没有 `/order/test`，U 本位下单必须 `--live`。
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/fapi/v1/ping` `/time` `/exchangeInfo` `/ticker/price` `/klines` | NONE | 公开行情 |
-| GET | `/fapi/v3/account` | USER_DATA | 账户 |
-| GET | `/fapi/v3/positionRisk` | USER_DATA | 可带 `symbol` |
-| GET | `/fapi/v1/positionSide/dual` | USER_DATA | 只读，看是单向还是双向 |
-| POST | `/fapi/v1/leverage` | TRADE | 单独命令，1–125，不进定时任务 |
-| POST | `/fapi/v1/marginType` | TRADE | 单独命令，`ISOLATED` 或 `CROSSED` |
-| POST | `/fapi/v1/order/test` | TRADE | 默认下单路径 |
-| POST | `/fapi/v1/order` | TRADE | `--live`；IP weight 为 0，但占用 10 秒/1 分钟下单次数 |
-| GET | `/fapi/v1/order` `/openOrders` | USER_DATA | 查单、当前挂单 |
-| DELETE | `/fapi/v1/order` | TRADE | 撤一单 |
-| DELETE | `/fapi/v1/allOpenOrders` | TRADE | 撤销该交易对全部挂单 |
+| GET | `fapi` `/fapi/v1/ping` `/time` `/exchangeInfo` `/ticker/price` `/klines` | NONE | 公开行情 |
+| GET | `/papi/v1/account` | USER_DATA | 统一账户 |
+| GET | `/papi/v1/um/positionRisk` | USER_DATA | 可带 `symbol` |
+| GET | `/papi/v1/um/positionSide/dual` | USER_DATA | 只读，看是单向还是双向 |
+| POST | `/papi/v1/um/leverage` | TRADE | 单独命令，1–125，不进定时任务 |
+| POST | `/papi/v1/um/order` | TRADE | 仅 `--live`。官方没有测试下单接口 |
+| GET | `/papi/v1/um/order` `/um/openOrders` | USER_DATA | 查单、当前挂单 |
+| DELETE | `/papi/v1/um/order` | TRADE | 撤一单 |
+| DELETE | `/papi/v1/um/allOpenOrders` | TRADE | 撤销该交易对全部挂单 |
 
 下单参数：
 
