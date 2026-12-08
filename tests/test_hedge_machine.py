@@ -15,6 +15,8 @@ class FakeExchange:
         self.rows = []
         self.fail_short_open = False
         self.equity = "100"
+        self.available = None
+        self.rwusd = "0"
         self.bfusd = "0"
         self.free = "100"
         self.mark = "120"
@@ -23,12 +25,15 @@ class FakeExchange:
         self.maint = "1"
 
     def account(self):
-        return {
+        data = {
             "accountEquity": self.equity,
             "uniMMR": "3",
             "accountStatus": self.status,
             "accountMaintMargin": self.maint,
         }
+        if self.available is not None:
+            data["totalAvailableBalance"] = self.available
+        return data
 
     def position_mode(self):
         return {"dualSidePosition": self.dual}
@@ -41,6 +46,7 @@ class FakeExchange:
     def balances(self):
         return [
             {"asset": "USDT", "totalWalletBalance": self.free, "crossMarginFree": self.free, "umWalletBalance": "0"},
+            {"asset": "RWUSD", "totalWalletBalance": self.rwusd, "crossMarginFree": self.rwusd, "umWalletBalance": "0"},
             {"asset": "BFUSD", "totalWalletBalance": self.bfusd, "crossMarginFree": self.bfusd, "umWalletBalance": "0"},
         ]
 
@@ -52,6 +58,12 @@ class FakeExchange:
 
     def filters(self, symbol):
         return {"step": Decimal("0.001"), "min_qty": Decimal("0.001")}
+
+    def mark_price(self, symbol):
+        return Decimal(self.mark)
+
+    def set_leverage(self, symbol, leverage):
+        self.calls.append(("POST", "/papi/v1/um/leverage", {"symbol": symbol, "leverage": leverage}))
 
     def mm_rate(self, symbol, notional):
         return Decimal("0.004")
@@ -132,9 +144,28 @@ class MachineTests(unittest.TestCase):
         self.assertEqual((reopen_order["side"], reopen_order["positionSide"]), ("BUY", "LONG"))
         self.assertNotIn("reduceOnly", close_order)
         margin = [call[2] for call in exchange.calls if call[1] == "/papi/v1/margin/order"][0]
+        self.assertEqual(margin["symbol"], "RWUSDUSDT")
         self.assertEqual(margin["sideEffectType"], "NO_SIDE_EFFECT")
         self.assertEqual(margin["type"], "MARKET")
         self.assertEqual(margin["side"], "BUY")
+
+    def test_buy_shrinks_to_available_margin(self):
+        exchange = _winner_long()
+        exchange.available = "10"
+        result = run_task(_realize_task("rehedge_first"), exchange, live=True)
+        self.assertEqual(result.status, "succeeded", result.error)
+        margin = [call[2] for call in exchange.calls if call[1] == "/papi/v1/margin/order"][0]
+        self.assertEqual(margin["quoteOrderQty"], "9.5")
+        self.assertTrue(any(event["decision"] == "按可用保证金少买" for event in result.events))
+
+    def test_profit_below_fees_stays_hedged(self):
+        exchange = _winner_long()
+        exchange.rows[0]["unRealizedProfit"] = "0.01"
+        exchange.rows[1]["unRealizedProfit"] = "-0.01"
+        result = run_task(_realize_task("rehedge_first"), exchange, live=True)
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(result.events[-1]["decision"], "浮盈不够覆盖手续费，保持对冲")
+        self.assertFalse(any(call[0] == "POST" for call in exchange.calls))
 
     def test_gate_blocks_the_close(self):
         exchange = _winner_long()
@@ -156,6 +187,7 @@ class MachineTests(unittest.TestCase):
         result = run_task(_flatten_task(), exchange, live=True)
         self.assertEqual(result.status, "succeeded")
         margin = [call[2] for call in exchange.calls if call[1] == "/papi/v1/margin/order"][0]
+        self.assertEqual(margin["symbol"], "BFUSDUSDT")
         self.assertEqual(margin["side"], "SELL")
         self.assertEqual(margin["sideEffectType"], "NO_SIDE_EFFECT")
         self.assertEqual(margin["quantity"], "16")
@@ -164,6 +196,67 @@ class MachineTests(unittest.TestCase):
             [(item["side"], item["positionSide"]) for item in closes],
             [("SELL", "LONG"), ("BUY", "SHORT")],
         )
+
+    def test_flatten_prefers_rwusd_then_falls_back_to_bfusd(self):
+        exchange = _winner_long()
+        exchange.rows[0]["unRealizedProfit"] = "-12"
+        exchange.rows[1]["unRealizedProfit"] = "-10"
+        exchange.rwusd = "10"
+        exchange.bfusd = "20"
+        result = run_task(_flatten_task(), exchange, live=True)
+        self.assertEqual(result.status, "succeeded")
+        margins = [call[2] for call in exchange.calls if call[1] == "/papi/v1/margin/order"]
+        self.assertEqual([(m["symbol"], m["quantity"]) for m in margins], [("RWUSDUSDT", "10"), ("BFUSDUSDT", "12")])
+
+    def test_small_qty_margin_follows_leverage(self):
+        exchange = FakeExchange()
+        exchange.equity = "1.70"
+        exchange.mark_price = lambda symbol: Decimal("71000")
+        task = _open_task()
+        task["slice_qty"] = "0.001"
+        task["target_qty"] = "0.001"
+        task["live"] = 0
+        task["params"] = {"leverage": "20", "min_unimmr_hedged": "1.5"}
+        blocked = run_task(task, exchange, live=False)
+        self.assertEqual(blocked.status, "failed")
+        self.assertIn("5.4", blocked.error)
+        task["params"] = {"leverage": "100", "min_unimmr_hedged": "1.5"}
+        allowed = run_task(task, exchange, live=False)
+        self.assertEqual(allowed.status, "succeeded")
+        self.assertEqual(exchange.calls, [])
+
+    def test_switch_closes_old_symbol_then_opens_new_one(self):
+        exchange = FakeExchange()
+        exchange.rows = [
+            _row("LONG", "0.011", "100", "120", "1"),
+            _row("SHORT", "0.011", "100", "120", "-1"),
+        ]
+        exchange.bfusd = "30"
+        result = run_task(_switch_task(), exchange, live=True)
+        posts = [call[2] for call in exchange.calls if call[1] == "/papi/v1/um/order"]
+        self.assertEqual(result.status, "succeeded", result.error)
+        self.assertEqual(
+            [(item["symbol"], item["side"], item["positionSide"]) for item in posts],
+            [
+                ("BTCUSDT", "SELL", "LONG"),
+                ("BTCUSDT", "BUY", "SHORT"),
+                ("ETHUSDT", "BUY", "LONG"),
+                ("ETHUSDT", "SELL", "SHORT"),
+            ],
+        )
+        self.assertEqual(posts[2]["quantity"], posts[3]["quantity"])
+        self.assertNotIn("/papi/v1/margin/order", [call[1] for call in exchange.calls])
+        sized = next(event for event in result.events if event["decision"] == "已算好新合约数量")
+        self.assertEqual(sized["detail"]["symbol"], "ETHUSDT")
+        self.assertEqual(sized["detail"]["qty"], "4.166")
+
+    def test_switch_preview_does_not_send(self):
+        exchange = FakeExchange()
+        exchange.rows = [_row("LONG", "0.011", "100", "120", "1"), _row("SHORT", "0.011", "100", "120", "-1")]
+        result = run_task(_switch_task(), exchange, live=False)
+        self.assertEqual(result.status, "succeeded", result.error)
+        self.assertEqual(exchange.calls, [])
+        self.assertTrue(any(event["decision"] == "已算好新合约数量" for event in result.events))
 
     def test_dry_run_writes_unsent_and_does_not_post(self):
         exchange = FakeExchange()
@@ -200,6 +293,13 @@ def _realize_task(mode):
     task["kind"] = "realize"
     task["realize_mode"] = mode
     task["params"] = {"min_move_pct": "0.2", "fee_rate": "0.0004"}
+    return task
+
+
+def _switch_task():
+    task = _open_task()
+    task["kind"] = "switch"
+    task["params"] = {"target_symbol": "ETHUSDT", "margin_ratio": "0.5", "leverage": "20", "min_unimmr_hedged": "1.5"}
     return task
 
 

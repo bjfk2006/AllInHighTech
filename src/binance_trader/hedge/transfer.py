@@ -7,7 +7,7 @@ from binance_trader.client import BinanceAPIError
 
 _ASSET = re.compile(r"^[A-Z0-9]{2,12}$")
 _WALLETS = {"SPOT", "MARGIN"}
-_STABLE = {"USDT", "USDC", "BFUSD", "FDUSD"}
+_STABLE = {"USDT", "USDC", "RWUSD", "BFUSD", "FDUSD"}
 _DIRECTIONS = {"to_sub": "主账号 → 子账号", "to_master": "子账号 → 主账号"}
 
 

@@ -1,5 +1,5 @@
 const page = location.pathname;
-const kindTitle = { open: "建仓", realize: "平仓重开", flatten: "清仓", transfer: "划款" };
+const kindTitle = { open: "建仓", realize: "平仓重开", flatten: "清仓", switch: "换币种", transfer: "划款" };
 const statusText = { queued: "排队", running: "执行中", succeeded: "完成", failed: "失败", stopped: "停止" };
 let kind = "open";
 let boot = null;
@@ -23,6 +23,7 @@ document.querySelectorAll(".tabs button").forEach((button) => {
     document.getElementById("open-fields").classList.toggle("hidden", kind !== "open");
     document.getElementById("realize-fields").classList.toggle("hidden", kind !== "realize");
     document.getElementById("flatten-fields").classList.toggle("hidden", kind !== "flatten");
+    document.getElementById("switch-fields").classList.toggle("hidden", kind !== "switch");
   });
 });
 
@@ -57,7 +58,10 @@ function paintAll() {
 }
 
 function applyDefaults() {
-  if (defaultsApplied || !boot.settings) return;
+  if (!boot.settings) return;
+  const earn = boot.settings.earn_asset || "RWUSD";
+  document.querySelectorAll(".earn-name").forEach((el) => { el.textContent = earn; });
+  if (defaultsApplied) return;
   defaultsApplied = true;
   document.getElementById("slice").value = boot.settings.default_slice_qty;
   document.getElementById("target").value = boot.settings.default_target_qty;
@@ -153,9 +157,12 @@ async function submit(action) {
   error.textContent = "";
   const live = document.getElementById("live").checked;
   if (live && action !== "preview") {
+    const symbol = document.getElementById("symbol").value;
     const words = kind === "open"
-      ? `账户 ${account} 实盘建仓 ${document.getElementById("symbol").value}，每边 ${document.getElementById("target").value}，杠杆 ${document.getElementById("leverage").value}x`
-      : `账户 ${account} 实盘${kindTitle[kind]} ${document.getElementById("symbol").value}`;
+      ? `账户 ${account} 实盘建仓 ${symbol}，每边 ${document.getElementById("target").value}，杠杆 ${document.getElementById("leverage").value}x`
+      : kind === "switch"
+        ? `账户 ${account} 实盘换币种：平掉 ${symbol}，按保证金 ${document.getElementById("margin-ratio").value}%、${document.getElementById("switch-leverage").value} 倍开 ${document.getElementById("target-symbol").value}`
+        : `账户 ${account} 实盘${kindTitle[kind]} ${symbol}`;
     if (!confirm(words + "。确认发单？")) return;
   }
   const payload = {
@@ -165,13 +172,13 @@ async function submit(action) {
     symbol: document.getElementById("symbol").value,
     slice_qty: document.getElementById("slice").value,
     target_qty: document.getElementById("target").value,
-    leverage: document.getElementById("leverage").value,
+    leverage: kind === "switch" ? document.getElementById("switch-leverage").value : document.getElementById("leverage").value,
+    target_symbol: document.getElementById("target-symbol").value,
+    margin_ratio: document.getElementById("margin-ratio").value,
     realize_mode: document.querySelector("input[name=mode]:checked").value,
     live,
     shock_pct: document.getElementById("shock").value,
     kill_unimmr: document.getElementById("kill").value,
-    min_move_pct: document.getElementById("move").value,
-    max_bfusd_multiple: document.getElementById("multiple").value,
     bfusd_shock_pct: document.getElementById("bfusd-shock").value,
     max_naked_ms: document.getElementById("naked").value,
   };

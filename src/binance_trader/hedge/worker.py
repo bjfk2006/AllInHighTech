@@ -6,7 +6,7 @@ import time
 from binance_trader.hedge.accounts import Exchanges
 from binance_trader.hedge.machine import run_task
 
-_KIND_TEXT = {"open": "建仓", "realize": "平仓重开", "flatten": "清仓", "transfer": "划款"}
+_KIND_TEXT = {"open": "建仓", "realize": "平仓重开", "flatten": "清仓", "switch": "换币种", "transfer": "划款"}
 
 
 def run_once(store, exchange, clock=None, alerter=None):

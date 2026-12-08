@@ -43,7 +43,7 @@ function renderTopbar() {
     <h2 class="down">一键全平</h2>
     <p>会立刻：暂停交易、停止所有排队和运行中的任务、撤掉所有挂单、市价平掉所选账户的每一条腿。之后需要手动点「恢复交易」。</p>
     <label>账户</label><div id="halt-accounts" class="modes"></div>
-    <label class="check-line"><input type="checkbox" id="halt-bfusd"> USDT 为负时卖 BFUSD 补上</label>
+    <label class="check-line"><input type="checkbox" id="halt-bfusd"> USDT 为负时卖生息币（RWUSD / BFUSD）补上</label>
     <label class="req">再输一次登录密码</label><input type="password" id="halt-password" autocomplete="current-password">
     <p class="error" id="halt-error"></p>
     <div class="actions"><button class="ghost" type="button" id="halt-cancel">取消</button><button class="danger" type="button" id="halt-go">确认全平</button></div>

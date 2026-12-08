@@ -31,27 +31,23 @@ class ShockTests(unittest.TestCase):
 
 
 class BuyTests(unittest.TestCase):
-    def test_five_times_equity_caps_the_buy(self):
+    def test_buy_takes_the_whole_realized_profit(self):
         amount = buy_quote(
             realized="605",
             fee="0",
             equity="93",
-            existing="0",
-            multiple="5",
             mm="29",
             kill="1.5",
             shock_pct="0.03",
             cvr="1",
         )
-        self.assertEqual(amount, Decimal("465.00"))
+        self.assertEqual(amount, Decimal("605.00"))
 
     def test_amount_under_five_is_skipped(self):
         amount = buy_quote(
             realized="4",
             fee="0",
             equity="100",
-            existing="0",
-            multiple="5",
             mm="1",
             kill="1.5",
             shock_pct="0.03",

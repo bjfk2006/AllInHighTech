@@ -5,7 +5,7 @@ import time
 from decimal import Decimal
 
 from binance_trader.client import BinanceAPIError
-from binance_trader.hedge.math import shock_uni_mmr
+from binance_trader.hedge.math import round_trip_cost, shock_uni_mmr
 
 
 class MarketCache:
@@ -116,7 +116,7 @@ def position_view(account: dict, rows: list, *, min_move_pct, shock_pct, kill_un
             "winner_upnl": _num(winner["_upnl"]),
             "move_pct": _num((move * 100).quantize(Decimal("0.01"))),
             "min_move_pct": _num((Decimal(str(min_move_pct)) * 100).quantize(Decimal("0.01"))),
-            "move_ready": move >= Decimal(str(min_move_pct)) and winner["_upnl"] > 0 and loser["_upnl"] < 0,
+            "move_ready": winner["_upnl"] > round_trip_cost(winner["_qty"] * winner["_mark"], "0.0004") and loser["_upnl"] < 0,
             "gate_unimmr": _num(gate.quantize(Decimal("0.01"))) if gate is not None else None,
             "kill_unimmr": str(kill_unimmr),
             "gate_ready": gate is not None and gate >= Decimal(str(kill_unimmr)),

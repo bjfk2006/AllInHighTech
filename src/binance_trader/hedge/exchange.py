@@ -97,7 +97,7 @@ class HedgeExchange:
             raise ValueError("没有杠杆档")
         return Decimal(str(chosen["maintMarginRatio"]))
 
-    def collateral_rate(self, asset: str = "BFUSD") -> Decimal:
+    def collateral_rate(self, asset: str = "RWUSD") -> Decimal:
         rows = self.spot.request("GET", "/sapi/v1/portfolio/collateralRate", signed=True)
         for row in rows if isinstance(rows, list) else []:
             if row.get("asset") == asset:
@@ -225,7 +225,7 @@ class SnapshotExchange:
     def mm_rate(self, symbol, notional):
         return Decimal("0.004")
 
-    def collateral_rate(self, asset="BFUSD"):
+    def collateral_rate(self, asset="RWUSD"):
         return Decimal("1")
 
     def place_um(self, **order):

@@ -215,8 +215,9 @@ class WebFieldTests(unittest.TestCase):
     def test_settings_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             current = Store(Path(tmp) / "s.sqlite").settings()
-        self.assertEqual(_settings_fields({"refresh_seconds": "10", "halt": "0"}, current), {"refresh_seconds": "10"})
-        for bad in ({"refresh_seconds": "0"}, {"danger_unimmr": "5"}, {"default_slice_qty": "0.3"}, {"max_qty": "-1"}):
+        self.assertEqual(current["earn_asset"], "RWUSD")
+        self.assertEqual(_settings_fields({"refresh_seconds": "10", "earn_asset": "bfusd", "halt": "0"}, current), {"refresh_seconds": "10", "earn_asset": "BFUSD"})
+        for bad in ({"refresh_seconds": "0"}, {"danger_unimmr": "5"}, {"default_slice_qty": "0.3"}, {"max_qty": "-1"}, {"earn_asset": "USDT"}):
             with self.assertRaises(ValueError):
                 _settings_fields(bad, current)
 

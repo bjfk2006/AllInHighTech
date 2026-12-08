@@ -43,6 +43,7 @@ _PAGES = {
     "/settings": "settings.html",
 }
 _SNAPSHOT_KINDS = ("account", "positions", "book", "orders", "health", "risk")
+_EARN_ASSETS = {"RWUSD", "BFUSD"}
 
 
 def serve(db: str, host: str, port: int) -> None:
@@ -395,19 +396,20 @@ def _symbol(value) -> str:
 
 def _fields(body: dict, settings: dict) -> dict:
     kind = body.get("kind")
-    if kind not in {"open", "realize", "flatten"}:
-        raise ValueError("任务类型只能是建仓、平仓重开或清仓")
+    if kind not in {"open", "realize", "flatten", "switch"}:
+        raise ValueError("任务类型只能是建仓、平仓重开、清仓或换币种")
     symbol = _symbol(body.get("symbol"))
     mode = body.get("realize_mode") or "rehedge_first"
     if mode not in {"rehedge_first", "bfusd_first"}:
-        raise ValueError("平仓重开只支持先重开或先买 BFUSD")
+        raise ValueError("平仓重开只支持先重开或先买生息币")
+    earn_asset = _earn_asset(body.get("earn_asset") or settings.get("earn_asset") or "RWUSD")
     params = {
         "shock_pct": _pct(body.get("shock_pct"), "0.02"),
         "kill_unimmr": _positive(body.get("kill_unimmr") or "1.5", "闸门 uniMMR"),
-        "max_bfusd_multiple": _positive(body.get("max_bfusd_multiple") or "5", "BFUSD 倍数"),
         "bfusd_shock_pct": _pct(body.get("bfusd_shock_pct"), "0.03"),
         "max_naked_ms": str(_int(body.get("max_naked_ms") or "3000", 100, 60000, "裸露最长毫秒")),
         "min_move_pct": _pct(body.get("min_move_pct"), "0.2"),
+        "earn_asset": earn_asset,
     }
     slice_qty = body.get("slice_qty") or None
     target_qty = body.get("target_qty") or None
@@ -421,6 +423,18 @@ def _fields(body: dict, settings: dict) -> dict:
         if leverage > int(settings["max_leverage"]):
             raise ValueError(f"杠杆超过风控上限 {settings['max_leverage']}")
         params["leverage"] = str(leverage)
+        params["min_unimmr_hedged"] = settings["danger_unimmr"]
+    if kind == "switch":
+        target_symbol = _symbol(body.get("target_symbol"))
+        if target_symbol == symbol:
+            raise ValueError("新合约不能和当前合约相同")
+        leverage = _int(body.get("leverage") or settings["default_leverage"], 1, 125, "杠杆")
+        if leverage > int(settings["max_leverage"]):
+            raise ValueError(f"杠杆超过风控上限 {settings['max_leverage']}")
+        params["target_symbol"] = target_symbol
+        params["margin_ratio"] = _pct(body.get("margin_ratio"), "0.5")
+        params["leverage"] = str(leverage)
+        params["min_unimmr_hedged"] = settings["danger_unimmr"]
     return {
         "kind": kind,
         "symbol": symbol,
@@ -451,6 +465,8 @@ def _settings_fields(body: dict, current: dict) -> dict:
             values[key] = str(_int(raw, 1, 60, "刷新间隔"))
         elif key in {"default_leverage", "max_leverage"}:
             values[key] = str(_int(raw, 1, 125, "杠杆"))
+        elif key == "earn_asset":
+            values[key] = _earn_asset(raw)
         else:
             values[key] = _positive(raw, key)
     merged = {**current, **values}
@@ -460,6 +476,13 @@ def _settings_fields(body: dict, current: dict) -> dict:
     if target % slice_qty != 0:
         raise ValueError("默认目标数量必须是默认单笔数量的整数倍")
     return values
+
+
+def _earn_asset(value) -> str:
+    asset = str(value or "").strip().upper()
+    if asset not in _EARN_ASSETS:
+        raise ValueError("生息币种只支持 RWUSD 或 BFUSD")
+    return asset
 
 
 def _pct(value, default: str) -> str:

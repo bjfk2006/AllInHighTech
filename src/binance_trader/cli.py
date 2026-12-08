@@ -6,7 +6,6 @@ import sys
 
 from binance_trader.client import BinanceAPIError
 from binance_trader.config import load_settings, make_client, make_um_api
-from binance_trader.scheduler import load_jobs, serve
 from binance_trader.spot import SpotAPI
 
 
@@ -228,6 +227,8 @@ def _hedge_worker(args) -> int:
 
 
 def _schedule(args) -> int:
+    from binance_trader.scheduler import load_jobs, serve
+
     jobs = load_jobs(args.jobs)
     serve(jobs, load_settings(), live=args.live, state_path=args.state)
     return 0

@@ -25,6 +25,8 @@ async function start() {
   account = boot.account;
   accountOptions(document.getElementById("account"), boot.accounts, account);
   paintTop(boot);
+  const earnEl = document.getElementById("earn-name");
+  if (earnEl && boot.settings) earnEl.textContent = boot.settings.earn_asset || "RWUSD";
   tick();
 }
 
@@ -89,9 +91,9 @@ function paint(data) {
   } else {
     const ready = hint.move_ready && hint.gate_ready;
     box.className = ready ? "ready" : "wait";
-    box.textContent = `盈利腿 ${hint.winner === "LONG" ? "多头" : "空头"}，浮盈 ${money(hint.winner_upnl)}，偏离开仓价 ${hint.move_pct}%（默认阈值 ${hint.min_move_pct}%）。`
+    box.textContent = `盈利腿 ${hint.winner === "LONG" ? "多头" : "空头"}，浮盈 ${money(hint.winner_upnl)}，偏离开仓价 ${hint.move_pct}%。`
       + ` 平仓后逆向冲击下 uniMMR 约 ${text(hint.gate_unimmr)}（闸门 ${hint.kill_unimmr}）。`
-      + (ready ? " 满足默认条件。" : " 还不满足默认条件。");
+      + (ready ? " 浮盈够付平仓和重开的手续费，点击就会执行。" : " 浮盈不够付手续费。");
   }
   document.getElementById("realize-live").disabled = !!data.halted;
 }
@@ -109,7 +111,8 @@ async function saveInterval() {
 }
 
 async function realize(live) {
-  if (live && !confirm(`账户 ${account} 实盘平仓重开 ${symbol}：平掉盈利腿，立刻重开同等数量，再用浮盈买 BFUSD。确认？`)) return;
+  const earn = (boot && boot.settings && boot.settings.earn_asset) || "RWUSD";
+  if (live && !confirm(`账户 ${account} 实盘平仓重开 ${symbol}：平掉盈利腿，立刻重开同等数量，再用浮盈买 ${earn}。确认？`)) return;
   const error = document.getElementById("pos-error");
   error.textContent = "";
   try {

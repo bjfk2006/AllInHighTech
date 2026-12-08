@@ -32,6 +32,7 @@
 | 主账号 Key 要开「允许万向划转」 | `universalTransfer` 文档 | 目前 Key 是否开了这项未知，开之前划款会返回权限错误 |
 | 本机 IP 不在白名单 | `-2015` | 所有实盘验证只能在新加坡测试机上做 |
 | 页面已经对公网开放，且是明文 HTTP | 2026-11-12 改为 `0.0.0.0` | 本版会加入划款和一键全平。被人登录就能动钱，见 §8 |
+| 普通用户（VIP 0）子账号合约限 5 倍杠杆 | 2026-12-08 实测 `-4421` | `100x` 只能在满 30 天解封后的主账号上开，子账号最高 `5x`；默认生息币已切换为 `RWUSD`，详见 `docs/design/2026-12-08-rwusd-migration-and-leverage-limits.md` |
 
 ## 4. 功能设计
 
@@ -80,9 +81,9 @@
 - 开仓前置检查，任何一项不过都不开：
   1. 子账号是统一账户，`accountStatus=NORMAL`。
   2. 双向持仓。不是双向且该账户没有持仓、没有挂单时，页面给一个「切换为双向持仓」按钮，调 `POST /papi/v1/um/positionSide/dual`（`dualSidePosition=true`）。有持仓时币安不允许切换，按钮置灰。
-  3. 杠杆：表单里有「杠杆」，默认 20 倍。开仓前调 `POST /papi/v1/um/leverage`。
-  4. 保证金估算：两腿名义 × 维持保证金率，加上 §4.4 的冲击闸门。不过就拒绝，并写出需要再划入多少 USDT。
-- **「合约价格默认 ±1」**：每边目标数量默认 1，即多 1、空 1。表单的单笔数量、目标数量都能改，默认值存在 SQLite 的设置里，页面可改。按 1 BTC 算，名义约 7 万 USDT，账户要有相应保证金，否则会被保证金检查拒掉。
+  3. 杠杆：表单里有「杠杆」，默认 100 倍，上限默认 125，都可在设置里改。开仓前调 `POST /papi/v1/um/leverage`。
+  4. 保证金估算：取「两腿名义 ÷ 杠杆」和「两腿维持保证金 × 危险线 uniMMR」里较大的那个。不够就拒绝，并写出需要再划入多少 USDT。
+- **每边数量默认 0.001**（BTC 最小张数），用来在小资金上验证。表单的单笔数量、目标数量、杠杆都能改，默认值存在 SQLite 的设置里。数量改成 1 就是多 1、空 1，名义约 7 万 USDT，保证金不够会被拒掉。
 - 下单仍是第一版的规则：按单笔数量先开多再开空。第二腿失败就平掉本轮第一腿。不带 `reduceOnly`。
 
 ### 4.4 合约页面与价格刷新（需求 3）
@@ -171,7 +172,7 @@
 
 - `tasks` 加 `account TEXT NOT NULL DEFAULT 'master'`；`kind` 增加 `transfer`。
 - 新表 `transfers`：`task_id`、`direction`、`from_email`、`to_email`、`from_type`、`to_type`、`asset`、`amount`、`client_tran_id`、`tran_id`、`status`。
-- 新表 `settings`（键值）：`refresh_seconds=5`、`default_target_qty=1`、`default_slice_qty`、`default_leverage=20`、`halt=0`、`warn_unimmr=3`、`danger_unimmr=1.5`，以及每个账户的风控上限。
+- 新表 `settings`（键值）：`refresh_seconds=5`、`default_target_qty=0.001`、`default_slice_qty=0.001`、`default_leverage=100`、`max_leverage=125`、`halt=0`、`warn_unimmr=3`、`danger_unimmr=1.5`，以及每个账户的风控上限。
 - 新表 `alerts`：`ts`、`account`、`level`、`kind`、`message`、`sent`（飞书是否发送成功）。
 - 新表 `audit`：`ts`、`account`、`method`、`path`、`params_json`（不含 `signature`）、`http_status`、`code`、`order_id`。
 - `snapshots` 的键改成「种类:账户」，例如 `account:sub1`。
@@ -203,7 +204,7 @@
 
 ## 9. Open Questions (待定问题)
 
-- [x] 「合约价格默认 ±1」指每边数量默认 1。
+- [x] 「合约价格默认 ±1」原先指每边数量默认 1。验证时默认改为 0.001，页面和设置里都能改。
 - [x] 子账号是统一账户，走 `papi`，划款钱包用 `MARGIN`。
 - [x] 不自动全平。保证金率过低时页面变色并发飞书告警。
 - [ ] 飞书群机器人的 webhook 地址由你在服务器 `.env` 里填写，不发到聊天里。没填时只在页面上告警。

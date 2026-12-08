@@ -6,21 +6,22 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-_KINDS = {"open", "realize", "flatten", "transfer"}
+_KINDS = {"open", "realize", "flatten", "switch", "transfer"}
 _MODES = {"rehedge_first", "bfusd_first"}
 _STATUSES = {"queued", "running", "succeeded", "failed", "stopped"}
 _TRANSITIONS = {"queued": {"running", "stopped"}, "running": {"succeeded", "failed", "stopped"}}
 DEFAULT_SETTINGS = {
     "refresh_seconds": "5",
-    "default_target_qty": "1",
-    "default_slice_qty": "0.5",
-    "default_leverage": "20",
+    "default_target_qty": "0.001",
+    "default_slice_qty": "0.001",
+    "default_leverage": "100",
+    "earn_asset": "RWUSD",
     "warn_unimmr": "3",
     "danger_unimmr": "1.5",
     "halt": "0",
     "max_qty": "1",
     "max_notional": "100000",
-    "max_leverage": "20",
+    "max_leverage": "125",
 }
 
 
@@ -236,7 +237,7 @@ class Store:
         last_error: str = "",
     ) -> dict:
         if kind not in _KINDS:
-            raise ValueError("任务类型只能是 open、realize、flatten、transfer")
+            raise ValueError("任务类型只能是 open、realize、flatten、switch、transfer")
         if realize_mode not in _MODES:
             raise ValueError("realize_mode 只能是 rehedge_first 或 bfusd_first")
         if initial_status not in {"queued", "succeeded", "failed"}:

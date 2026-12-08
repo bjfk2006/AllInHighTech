@@ -3,7 +3,12 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_DOWN
 
 MIN_BFUSD_QUOTE = Decimal("5")
-_STABLE = {"USDT", "USDC", "BFUSD", "BUSD", "FDUSD"}
+_STABLE = {"USDT", "USDC", "RWUSD", "BFUSD", "BUSD", "FDUSD"}
+
+
+def round_trip_cost(notional, fee_rate) -> Decimal:
+    """平掉盈利腿再按同样数量重开，两边市价手续费。"""
+    return _d(notional) * _d(fee_rate) * 2
 
 
 def shock_uni_mmr(equity, loser_notional, shock_pct, mm_rate, haircut=0) -> Decimal:
@@ -15,13 +20,12 @@ def shock_uni_mmr(equity, loser_notional, shock_pct, mm_rate, haircut=0) -> Deci
     return equity_after / maintenance
 
 
-def buy_quote(realized, fee, equity, existing, multiple, mm, kill, shock_pct, cvr) -> Decimal:
-    """已实现盈利、权益倍数、BFUSD 下跌后的 uniMMR 三者里的最小值。不足 5 USDT 返回 0。"""
+def buy_quote(realized, fee, equity, mm, kill, shock_pct, cvr) -> Decimal:
+    """已实现盈利，以及 BFUSD 下跌后 uniMMR 仍过闸门所能买的金额，取较小值。不足 5 USDT 返回 0。"""
     raw = _d(realized) - _d(fee)
-    cap_multiple = _d(multiple) * _d(equity) - _d(existing)
     room = _d(equity) - _d(kill) * _d(mm)
     penalty = (Decimal(1) - _d(cvr)) + _d(shock_pct)
-    caps = [raw, cap_multiple]
+    caps = [raw]
     if penalty > 0:
         caps.append(room / penalty if room > 0 else Decimal(0))
     amount = min(caps)
