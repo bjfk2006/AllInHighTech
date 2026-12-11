@@ -16,11 +16,11 @@ DEFAULT_SETTINGS = {
     "default_slice_qty": "0.001",
     "default_leverage": "100",
     "earn_asset": "RWUSD",
-    "warn_unimmr": "3",
+    "warn_unimmr": "2",
     "danger_unimmr": "1.5",
     "halt": "0",
-    "max_qty": "1",
-    "max_notional": "100000",
+    "max_qty": "200",
+    "max_notional": "300000",
     "max_leverage": "125",
 }
 

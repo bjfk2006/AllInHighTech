@@ -404,13 +404,15 @@ def _fields(body: dict, settings: dict) -> dict:
         raise ValueError("平仓重开只支持先重开或先买生息币")
     earn_asset = _earn_asset(body.get("earn_asset") or settings.get("earn_asset") or "RWUSD")
     params = {
-        "shock_pct": _pct(body.get("shock_pct"), "0.02"),
+        "shock_pct": _pct(body.get("shock_pct"), "0.01"),
         "kill_unimmr": _positive(body.get("kill_unimmr") or "1.5", "闸门 uniMMR"),
         "bfusd_shock_pct": _pct(body.get("bfusd_shock_pct"), "0.03"),
         "max_naked_ms": str(_int(body.get("max_naked_ms") or "3000", 100, 60000, "裸露最长毫秒")),
         "min_move_pct": _pct(body.get("min_move_pct"), "0.2"),
         "earn_asset": earn_asset,
     }
+    if kind == "realize":
+        params["min_unimmr_hedged"] = settings["warn_unimmr"]
     slice_qty = body.get("slice_qty") or None
     target_qty = body.get("target_qty") or None
     if kind == "open":
@@ -733,7 +735,7 @@ def _market(server, alias: str, symbol: str) -> dict:
             data["account"],
             data["positions"],
             min_move_pct=_DEFAULTS["min_move_pct"],
-            shock_pct=_DEFAULTS["shock_pct"],
+            shock_pct="0.01",
             kill_unimmr=_DEFAULTS["kill_unimmr"],
             mm_rate=rate,
         )

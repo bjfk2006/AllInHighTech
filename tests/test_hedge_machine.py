@@ -89,6 +89,10 @@ class FakeExchange:
 
     def margin_order(self, **order):
         self.calls.append(("POST", "/papi/v1/margin/order", order))
+        if order.get("side") == "BUY" and order.get("quoteOrderQty"):
+            spent = Decimal(order["quoteOrderQty"])
+            self.free = str(max(Decimal(self.free) - spent, Decimal(0)))
+            return {"orderId": len(self.calls), "cummulativeQuoteQty": str(spent)}
         return {"orderId": len(self.calls)}
 
     def _apply(self, order):
@@ -152,11 +156,22 @@ class MachineTests(unittest.TestCase):
     def test_buy_shrinks_to_available_margin(self):
         exchange = _winner_long()
         exchange.available = "10"
+        result = run_task(_realize_task("bfusd_first"), exchange, live=True)
+        self.assertEqual(result.status, "succeeded", result.error)
+        margins = [call[2] for call in exchange.calls if call[1] == "/papi/v1/margin/order"]
+        self.assertEqual(len(margins), 1)
+        self.assertEqual(margins[0]["quoteOrderQty"], "9.5")
+        self.assertTrue(any(event["decision"] == "按可用保证金少买" for event in result.events))
+
+    def test_rehedge_first_splits_buy_into_batches_until_filled(self):
+        exchange = _winner_long()
+        exchange.available = "10"
         result = run_task(_realize_task("rehedge_first"), exchange, live=True)
         self.assertEqual(result.status, "succeeded", result.error)
-        margin = [call[2] for call in exchange.calls if call[1] == "/papi/v1/margin/order"][0]
-        self.assertEqual(margin["quoteOrderQty"], "9.5")
-        self.assertTrue(any(event["decision"] == "按可用保证金少买" for event in result.events))
+        margins = [call[2] for call in exchange.calls if call[1] == "/papi/v1/margin/order"]
+        self.assertEqual([m["quoteOrderQty"] for m in margins], ["9.5", "9.5", "9.5"])
+        self.assertEqual([m["new_client_order_id"] for m in margins], ["hbR7n5", "hbR7n6", "hbR7n7"])
+        self.assertTrue(any(event["decision"] == "按可用保证金分批买入" for event in result.events))
 
     def test_profit_below_fees_stays_hedged(self):
         exchange = _winner_long()

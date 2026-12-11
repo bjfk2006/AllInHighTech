@@ -59,7 +59,7 @@
               <details>
                 <summary>高级参数</summary>
                 <label>逆向冲击 %</label>
-                <input id="shock" value="2">
+                <input id="shock" value="1">
                 <label>闸门 uniMMR</label>
                 <input id="kill" value="1.5">
                 <label><span class="earn-name">RWUSD</span> 假设下跌 %</label>
@@ -81,8 +81,8 @@
               <input id="margin-ratio" value="50" inputmode="decimal">
               <p class="hint">平掉当前合约后，用权益的这个比例做两边的初始保证金。50 就是一半。</p>
               <label class="req">杠杆</label>
-              <input id="switch-leverage" value="20" inputmode="numeric">
-              <p class="hint">只平当前合约的两腿，不卖 <span class="earn-name">RWUSD</span>。主账号目前不能超过 20 倍。</p>
+              <input id="switch-leverage" value="100" inputmode="numeric">
+              <p class="hint">只平当前合约的两腿，不卖 <span class="earn-name">RWUSD</span>。主账号支持 100 倍，普通子账号最高 5 倍。</p>
             </div>
             <div class="actions">
               <button class="ghost" type="button" id="preview">预检</button>

@@ -321,11 +321,11 @@ def _realize(task, exchange, live, events, account, clock, max_actions) -> Resul
         events.append({"state": "NAKED", "decision": "预检只计算一步", "detail": {}})
         return Result("succeeded", "", events)
     if task["realize_mode"] == "bfusd_first":
-        _buy(task, exchange, live, events, planned, earn_asset)
+        _buy(task, exchange, live, events, planned, earn_asset, allow_batches=False)
     if not _reopen_or_flatten(task, exchange, live, events, reopen_order, loser_side, loser.qty, closed_at, clock, params):
         return Result("failed", "重开失败，已平掉剩余腿", events)
     if task["realize_mode"] != "bfusd_first":
-        _buy(task, exchange, live, events, planned, earn_asset)
+        _buy(task, exchange, live, events, planned, earn_asset, allow_batches=True)
     events.append({"state": "HEDGED", "decision": "平仓重开完成", "detail": {"live": live}})
     return Result("succeeded", "", events)
 
@@ -396,27 +396,34 @@ def _elapsed_ms(started, clock) -> int:
     return int((clock() - started) * 1000)
 
 
-def _buy(task, exchange, live, events, planned: Decimal, asset: str = "RWUSD") -> None:
+def _buy(task, exchange, live, events, planned: Decimal, asset: str = "RWUSD", *, allow_batches: bool = True) -> None:
     if planned < 5:
         events.append({"state": "HEDGED", "decision": "买入金额不足 5 USDT，跳过", "detail": {}})
-        return
-    spendable = _spendable(exchange)
-    amount = planned if spendable is None else min(planned, spendable)
-    amount = amount.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    if amount < planned:
-        events.append({"state": "HEDGED", "decision": "按可用保证金少买", "detail": {"planned": _num(planned), "amount": _num(amount)}})
-    if amount < 5:
-        events.append({"state": "HEDGED", "decision": "可花 USDT 不足 5，跳过买入", "detail": {"amount": _num(amount)}})
         return
     pair = f"{asset}USDT"
     prefix = "bR" if asset == "RWUSD" else "bB"
     if not live:
+        spendable = _spendable(exchange)
+        first = (planned if spendable is None else min(planned, spendable)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        if first < 5:
+            events.append({"state": "HEDGED", "decision": "可花 USDT 不足 5，跳过买入", "detail": {"amount": _num(first)}})
+            return
+        if first < planned:
+            decision = "按可用保证金分批买入" if allow_batches else "按可用保证金少买"
+            events.append({"state": "HEDGED", "decision": decision, "detail": {"planned": _num(planned), "amount": _num(first)}})
         events.append({"state": "HEDGED", "decision": "未发送", "detail": {"asset": "USDT", "action": "collect"}})
         events.append(
             {
                 "state": "HEDGED",
                 "decision": "未发送",
-                "detail": {"symbol": pair, "side": "BUY", "quoteOrderQty": _num(amount), "sideEffectType": "NO_SIDE_EFFECT"},
+                "detail": {
+                    "symbol": pair,
+                    "side": "BUY",
+                    "quoteOrderQty": _num(first),
+                    "planned": _num(planned),
+                    "batched": bool(allow_batches and first < planned),
+                    "sideEffectType": "NO_SIDE_EFFECT",
+                },
             }
         )
         return
@@ -426,20 +433,50 @@ def _buy(task, exchange, live, events, planned: Decimal, asset: str = "RWUSD") -
         events.append({"state": "HEDGED", "decision": "已归集", "detail": {"asset": "USDT"}})
     except BinanceAPIError as exc:
         events.append({"state": "HEDGED", "decision": "归集被拒，按现有余额", "detail": {"error": str(exc)}})
-    free = _asset_free(exchange, "USDT")
-    amount = min(amount, free).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    if amount < 5:
-        events.append({"state": "HEDGED", "decision": "可花 USDT 不足 5，跳过买入", "detail": {"free": _num(free)}})
-        return
-    order = {
-        "symbol": pair,
-        "side": "BUY",
-        "type": "MARKET",
-        "quoteOrderQty": _num(amount),
-        "sideEffectType": "NO_SIDE_EFFECT",
-        "new_client_order_id": _client_id(prefix, task["id"], 5),
-    }
-    _submit_margin(exchange, True, order, events)
+    remaining = planned.quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    max_batches = 100 if allow_batches else 1
+    bought = 0
+    notified = False
+    for idx in range(max_batches):
+        if remaining < 5:
+            break
+        spendable = _spendable(exchange)
+        free = _asset_free(exchange, "USDT")
+        cap = free if spendable is None else min(spendable, free)
+        amount = min(remaining, cap).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        if amount < 5:
+            if bought == 0:
+                events.append({"state": "HEDGED", "decision": "可花 USDT 不足 5，跳过买入", "detail": {"free": _num(free), "amount": _num(amount)}})
+            else:
+                events.append({"state": "HEDGED", "decision": "剩余可花不足 5，结束分批买入", "detail": {"remaining": _num(remaining), "free": _num(free)}})
+            break
+        if amount < remaining and not notified:
+            notified = True
+            decision = "按可用保证金分批买入" if allow_batches else "按可用保证金少买"
+            events.append({"state": "HEDGED", "decision": decision, "detail": {"planned": _num(planned), "amount": _num(amount)}})
+        order = {
+            "symbol": pair,
+            "side": "BUY",
+            "type": "MARKET",
+            "quoteOrderQty": _num(amount),
+            "sideEffectType": "NO_SIDE_EFFECT",
+            "new_client_order_id": _client_id(prefix, task["id"], 5 + idx),
+        }
+        _check_guard()
+        try:
+            result = exchange.margin_order(**order)
+        except BinanceAPIError as exc:
+            if bought == 0:
+                raise _Stop(str(exc)) from exc
+            events.append({"state": "HEDGED", "decision": "分批买入提前停止", "detail": {"batch": idx + 1, "remaining": _num(remaining), "error": str(exc)}})
+            break
+        spent_raw = result.get("cummulativeQuoteQty") if isinstance(result, dict) else None
+        spent = _d(spent_raw) if spent_raw and _d(spent_raw) > 0 else amount
+        events.append({"state": "HEDGED", "decision": "已发送", "detail": {**order, "orderId": result.get("orderId"), "spent": _num(spent)}})
+        bought += 1
+        if spent <= 0:
+            break
+        remaining = (remaining - spent).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
 
 
 def _planned_buy(task, params, account, winner, long_leg, short_leg, rate, cvr) -> Decimal:
